@@ -1,36 +1,51 @@
 import pytesseract
 import cv2
-from PIL import Image
 import numpy as np
 import pdfplumber
 
-
-# Set path (Windows only)
+# ⚠️ Set this path for Windows
 pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe" 
 
 
-def preprocess_image(img):
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    _, thresh = cv2.threshold(gray, 150, 255, cv2.THRESH_BINARY)
-    return thresh
+def preprocess_image(pil_img):
+    # Convert to numpy grayscale
+    img = np.array(pil_img)
 
+    # Denoise
+    img = cv2.fastNlMeansDenoising(img, None, 30, 7, 21)
 
-def extract_text_from_image(image):
-    processed = preprocess_image(image)
-    text = pytesseract.image_to_string(processed)
-    return text
+    # Adaptive threshold
+    thresh = cv2.adaptiveThreshold(
+        img,
+        255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY,
+        31,
+        2
+    )
+
+    # Morphological cleaning
+    kernel = np.ones((1, 1), np.uint8)
+    cleaned = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel)
+
+    return cleaned
 
 
 def extract_ocr_from_pdf(file_path):
     text = ""
 
     with pdfplumber.open(file_path) as pdf:
-        for page in pdf.pages:
-            img = page.to_image(resolution=300)
-            pil_img = img.original
-            open_cv_image = np.array(pil_img)
+        for i, page in enumerate(pdf.pages):
+            pil_img = page.to_image(resolution=400).original.convert("L")
 
-            page_text = extract_text_from_image(open_cv_image)
-            text += page_text
+            processed = preprocess_image(pil_img)
+
+            # Debug image (optional)
+            cv2.imwrite(f"debug_page_{i}.png", processed)
+
+            custom_config = r'--oem 3 --psm 6 -l eng'
+            page_text = pytesseract.image_to_string(processed, config=custom_config)
+
+            text += page_text + "\n"
 
     return text

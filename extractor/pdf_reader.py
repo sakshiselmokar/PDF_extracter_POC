@@ -1,6 +1,7 @@
 import pdfplumber
 from PyPDF2 import PdfReader
 
+
 def extract_with_pdfplumber(file_path):
     text = ""
     with pdfplumber.open(file_path) as pdf:
